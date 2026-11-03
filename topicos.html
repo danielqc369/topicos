@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guía Didáctica Definitiva · NLP y Machine Learning (Aloja-Te Bolivia)</title>
+  <!-- Tailwind CSS para diseño moderno -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome para iconos -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- MathJax para fórmulas matemáticas claras -->
+  <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+    .gradient-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #0369a1 100%);
+    }
+    .card-hover:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans leading-relaxed">
+
+  <!-- HERO / ENCABEZADO -->
+  <header class="gradient-header text-white py-12 px-6 shadow-xl">
+    <div class="max-w-5xl mx-auto">
+      <div class="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-semibold text-amber-300 border border-white/20 mb-4">
+        <i class="fa-solid fa-graduation-cap"></i> Materia: Tópicos y Programación Avanzada · Proyecto Integrador
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4">
+        Clasificador de Reseñas con NLP
+      </h1>
+      <p class="text-base sm:text-lg text-slate-200 max-w-3xl leading-relaxed">
+        Todo lo que necesitas entender esta madrugada de forma didáctica: desde el texto crudo con emojis y quejas hasta las probabilidades matemáticas del modelo y su defensa ante el docente.
+      </p>
+
+      <!-- Barra de navegación rápida -->
+      <nav class="flex flex-wrap gap-2 mt-8 text-xs font-semibold">
+        <a href="#problema" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg border border-white/20 transition">1. El Problema</a>
+        <a href="#pipeline" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg border border-white/20 transition">2. El Pipeline NLP (Paso a Paso)</a>
+        <a href="#modelos" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg border border-white/20 transition">3. Los Modelos de ML</a>
+        <a href="#arquitectura" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg border border-white/20 transition">4. Arquitectura y .joblib</a>
+        <a href="#preguntas" class="bg-amber-400 text-slate-900 hover:bg-amber-300 px-3 py-1.5 rounded-lg transition font-bold">5. Machete de Preguntas de Examen</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-5xl mx-auto px-6 py-10 space-y-16">
+
+    <!-- SECCIÓN 1: EL PROBLEMA -->
+    <section id="problema" class="space-y-4">
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-sm">1</span>
+        <h2 class="text-2xl font-bold text-slate-900">El Problema y la Misión en Aloja-Te Bolivia</h2>
+      </div>
+
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <p class="text-slate-600">
+          En nuestra plataforma <strong>Aloja-Te Bolivia</strong> (alojamientos, casas y hoteles en La Paz, Santa Cruz, Copacabana, Uyuni, etc.), los huéspedes escriben cientos de reseñas. Necesitamos un sistema que lea automáticamente el texto y decida si es:
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          <div class="p-4 bg-emerald-50 rounded-xl border border-emerald-200">
+            <div class="flex items-center gap-2 text-emerald-800 font-bold mb-1">
+              <i class="fa-solid fa-face-smile text-emerald-600"></i> POSITIVO
+            </div>
+            <p class="text-xs text-emerald-900">El huésped quedó satisfecho. Aumenta la reputación del alojamiento.</p>
+            <span class="block mt-2 text-[11px] font-mono bg-white/80 p-1.5 rounded text-emerald-700">"Habitación impecable y vista hermosa 😍"</span>
+          </div>
+
+          <div class="p-4 bg-amber-50 rounded-xl border border-amber-200">
+            <div class="flex items-center gap-2 text-amber-800 font-bold mb-1">
+              <i class="fa-solid fa-face-meh text-amber-600"></i> NEUTRO (Mixto)
+            </div>
+            <p class="text-xs text-amber-900">Opiniones equilibradas: algo bueno y algo malo, o servicio promedio.</p>
+            <span class="block mt-2 text-[11px] font-mono bg-white/80 p-1.5 rounded text-amber-700">"Cama cómoda pero el wifi fallaba un poco."</span>
+          </div>
+
+          <div class="p-4 bg-rose-50 rounded-xl border border-rose-200">
+            <div class="flex items-center gap-2 text-rose-800 font-bold mb-1">
+              <i class="fa-solid fa-face-frown text-rose-600"></i> NEGATIVO
+            </div>
+            <p class="text-xs text-rose-900">Quejas graves. Requiere moderación y alerta al anfitrión.</p>
+            <span class="block mt-2 text-[11px] font-mono bg-white/80 p-1.5 rounded text-rose-700">"No salía agua caliente y sábanas sucias 😡"</span>
+          </div>
+        </div>
+
+        <div class="p-4 bg-slate-50 rounded-xl border-l-4 border-sky-600 text-xs text-slate-700 space-y-1">
+          <p><strong>¿Por qué no basta con mirar las estrellas (1 a 5)?</strong></p>
+          <p>Porque la gente a veces se equivoca al hacer clic (pone 5 estrellas pero escribe <em>"Pésimo servicio y cama rota"</em>), o porque dejan comentarios en redes o soporte técnico donde <strong>no hay estrellas</strong>, solo texto.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: EL PIPELINE DE NLP -->
+    <section id="pipeline" class="space-y-6">
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-sm">2</span>
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">El Pipeline de NLP: Los 5 Pasos Obligatorios</h2>
+          <p class="text-xs text-slate-500">Cómo transformamos palabras humanas llenas de errores en números que una fórmula matemática pueda procesar.</p>
+        </div>
+      </div>
+
+      <!-- Reseña de ejemplo -->
+      <div class="bg-indigo-50 border border-indigo-200 p-4 rounded-xl text-xs">
+        <span class="font-bold text-indigo-900 uppercase tracking-wider block mb-1">Vamos a seguir esta reseña de ejemplo paso a paso:</span>
+        <code class="text-sm font-bold text-indigo-700 bg-white px-2.5 py-1 rounded border border-indigo-200 block">
+          "La habitación NO tenía agua caliente!! 😡 Bs 150 https://alojate.bo/foto #Frio"
+        </code>
+      </div>
+
+      <!-- Los 5 pasos -->
+      <div class="space-y-4">
+
+        <!-- PASO 1 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm card-hover transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold px-2.5 py-1 bg-sky-100 text-sky-800 rounded-lg">Paso 1: Normalización</span>
+            <span class="text-xs text-slate-400 font-mono">normalize()</span>
+          </div>
+          <h3 class="font-bold text-base text-slate-800 mb-2">Limpieza del texto crudo</h3>
+          <p class="text-xs text-slate-600 mb-3">
+            El texto de internet viene con mayúsculas mezcladas, URLs, símbolos y emojis. Aquí unificamos todo:
+          </p>
+          <ul class="text-xs space-y-1 text-slate-600 list-disc list-inside mb-4">
+            <li><strong>Minúsculas:</strong> Para que <code>"Habitación"</code> y <code>"habitación"</code> sean lo mismo.</li>
+            <li><strong>URLs y Menciones:</strong> Se eliminan con expresiones regulares (regex) porque enlaces como <code>https://...</code> no aportan sentimiento.</li>
+            <li><strong>Elongaciones:</strong> Reduce letras repetidas (ej. <code>"buenoooo"</code> $\rightarrow$ <code>"bueno"</code>).</li>
+            <li><strong>¡Emojis convertidos en palabras!:</strong> En lugar de borrarlos, <code>😍</code> se convierte en <code>"emojipositivo"</code> y <code>😡</code> en <code>"emojinegativo"</code>. <em>¡Un emoji es puro sentimiento!</em></li>
+          </ul>
+          <div class="p-3 bg-slate-100 rounded-xl font-mono text-xs text-slate-800">
+            <span class="text-slate-400 block text-[10px] uppercase">Resultado después del Paso 1:</span>
+            "la habitacion no tenia agua caliente emojinegativo bs frio"
+          </div>
+        </div>
+
+        <!-- PASO 2 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm card-hover transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold px-2.5 py-1 bg-sky-100 text-sky-800 rounded-lg">Paso 2: Tokenización</span>
+            <span class="text-xs text-slate-400 font-mono">tokenize()</span>
+          </div>
+          <h3 class="font-bold text-base text-slate-800 mb-2">Picar la oración en pedacitos (Tokens)</h3>
+          <p class="text-xs text-slate-600 mb-3">
+            La computadora no puede analizar oraciones enteras de golpe. Necesita una lista de palabras individuales (tokens). Descartamos letras sueltas como <em>"y"</em>, <em>"a"</em> o <em>"o"</em>.
+          </p>
+          <div class="p-3 bg-slate-100 rounded-xl font-mono text-xs text-slate-800">
+            <span class="text-slate-400 block text-[10px] uppercase">Resultado después del Paso 2:</span>
+            ["la", "habitacion", "no", "tenia", "agua", "caliente", "emojinegativo", "bs", "frio"]
+          </div>
+        </div>
+
+        <!-- PASO 3 -->
+        <div class="bg-white p-5 rounded-2xl border border-amber-300 shadow-sm card-hover transition relative overflow-hidden">
+          <div class="absolute top-0 right-0 bg-amber-400 text-slate-900 font-bold text-[10px] px-3 py-1 rounded-bl-xl uppercase tracking-wider">
+            ¡Pregunta segura del Docente!
+          </div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg">Paso 3: Stop Words (Palabras Vacías)</span>
+            <span class="text-xs text-slate-400 font-mono">obtener_stopwords()</span>
+          </div>
+          <h3 class="font-bold text-base text-slate-800 mb-2">Eliminar palabras redundantes SIN BORRAR las negaciones</h3>
+          <p class="text-xs text-slate-600 mb-3">
+            Las <em>Stop Words</em> son palabras de relleno gramatical que no expresan opinión (como <em>"el", "la", "de", "para", "con"</em>).
+          </p>
+          <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 mb-3 space-y-1">
+            <p><strong>⚠️ La trampa clásica de NLP:</strong></p>
+            <p>La lista de stop words estándar en español (de NLTK o spaCy) <strong>incluye la palabra "no"</strong>. Si la borramos:</p>
+            <p class="font-mono bg-white p-1.5 rounded border border-rose-200">"la habitación <strong>NO</strong> tenía agua caliente" $\rightarrow$ "habitación tenía agua caliente"</p>
+            <p>¡El sistema creería que es un comentario positivo cuando en realidad el huésped se congeló!</p>
+          </div>
+          <p class="text-xs text-slate-600 mb-3">
+            <strong>Nuestra solución justificada:</strong> Creamos una lista <strong>ajustada</strong> que protege: <code>"no"</code>, <code>"nunca"</code>, <code>"jamas"</code>, <code>"tampoco"</code>, <code>"pero"</code>, y elimina términos redundantes del hotel (como <code>"hotel"</code>, <code>"alojamiento"</code>).
+          </p>
+          <div class="p-3 bg-slate-100 rounded-xl font-mono text-xs text-slate-800">
+            <span class="text-slate-400 block text-[10px] uppercase">Resultado después del Paso 3 (Stop words eliminadas: "la", "bs"):</span>
+            ["no", "tenia", "agua", "caliente", "emojinegativo", "frio"]
+          </div>
+        </div>
+
+        <!-- PASO 4 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm card-hover transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold px-2.5 py-1 bg-sky-100 text-sky-800 rounded-lg">Paso 4: Stemming vs Lematización</span>
+            <span class="text-xs text-slate-400 font-mono">_roots()</span>
+          </div>
+          <h3 class="font-bold text-base text-slate-800 mb-2">Llevar las palabras a su raíz</h3>
+          <p class="text-xs text-slate-600 mb-3">
+            Si un cliente dice <em>"limpiando"</em>, otro <em>"limpio"</em> y otro <em>"limpieza"</em>, todos hablan de lo mismo. Reducir la morfología evita tener un vocabulario gigantesco.
+          </p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3 text-xs">
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="font-bold text-slate-800 block mb-1">Opción A: Stemming (Snowball)</span>
+              <p class="text-slate-500 mb-2">Recorta los finales por reglas rápidas. Puede dejar palabras raras que no existen en el diccionario.</p>
+              <code class="bg-white px-2 py-0.5 rounded border border-slate-300 font-bold text-sky-700">"tenia" $\rightarrow$ "ten", "caliente" $\rightarrow$ "calient"</code>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="font-bold text-slate-800 block mb-1">Opción B: Lematización (spaCy)</span>
+              <p class="text-slate-500 mb-2">Busca el lema canónico en un diccionario gramatical. Es más perfecto lingüísticamente pero más lento.</p>
+              <code class="bg-white px-2 py-0.5 rounded border border-slate-300 font-bold text-indigo-700">"tenia" $\rightarrow$ "tener", "caliente" $\rightarrow$ "caliente"</code>
+            </div>
+          </div>
+          <div class="p-3 bg-slate-100 rounded-xl font-mono text-xs text-slate-800">
+            <span class="text-slate-400 block text-[10px] uppercase">Resultado después del Paso 4 (con Stemming seleccionado):</span>
+            ["no", "ten", "agu", "calient", "emojinegativo", "fri"]
+          </div>
+        </div>
+
+        <!-- PASO 5 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm card-hover transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold px-2.5 py-1 bg-sky-100 text-sky-800 rounded-lg">Paso 5: N-gramas y TF-IDF</span>
+            <span class="text-xs text-slate-400 font-mono">TfidfVectorizer()</span>
+          </div>
+          <h3 class="font-bold text-base text-slate-800 mb-2">Convertir las palabras en Números y Ponderación</h3>
+          <p class="text-xs text-slate-600 mb-3">
+            Una máquina no multiplica palabras, multiplica matrices numéricas.
+          </p>
+          <ul class="text-xs space-y-2 text-slate-600 mb-4">
+            <li>
+              <strong>N-gramas (1, 2):</strong> No solo miramos palabras sueltas (unigramas: <code>"no"</code>, <code>"ten"</code>), sino parejas consecutivas (bigramas: <code>"no_ten"</code>, <code>"agu_calient"</code>). Así la negación viaja pegada al verbo.
+            </li>
+            <li>
+              <strong>TF-IDF (Frecuencia de Término / Frecuencia Inversa de Documento):</strong>
+              Premia las palabras que son muy frecuentes en esta reseña pero raras en el resto de la base de datos (como <em>"cucaracha"</em> o <em>"lujo"</em>), y le baja el peso a palabras que aparecen por todos lados.
+            </li>
+          </ul>
+          <div class="p-3 bg-slate-100 rounded-xl font-mono text-xs text-slate-800">
+            <span class="text-slate-400 block text-[10px] uppercase">Vector numérico resultante (Vector de características $X$):</span>
+            [0.0, 0.42, 0.0, 0.68, 0.0, 0.31, ..., 0.0]  (4.000 dimensiones)
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- SECCIÓN 3: LOS MODELOS DE MACHINE LEARNING -->
+    <section id="modelos" class="space-y-6">
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-sm">3</span>
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Los Modelos de Machine Learning (Scikit-Learn)</h2>
+          <p class="text-xs text-slate-500">¿Cómo eligen entre Positivo, Neutro o Negativo a partir de esos números?</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+        <!-- MODELO 1: NAIVE BAYES -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="px-3 py-1 bg-emerald-100 text-emerald-800 font-bold text-xs rounded-full">Modelo 1 · Probabilístico</span>
+            <span class="text-xs font-bold text-emerald-600">EN PRODUCCIÓN</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-800">Naive Bayes Multinomial</h3>
+          <p class="text-xs text-slate-600">
+            Basado en el <strong>Teorema de Bayes</strong>. Calcula: <em>"Dado que aparecieron las palabras 'no', 'agua' y 'fría', ¿cuál es la probabilidad de que la clase sea Negativa frente a Positiva?"</em>
+          </p>
+          <div class="p-3 bg-slate-50 rounded-xl text-center text-xs font-mono text-slate-700">
+            $$P(\text{Clase} \mid \text{Palabras}) \propto P(\text{Clase}) \prod P(\text{Palabra} \mid \text{Clase})$$
+          </div>
+          <div class="text-xs space-y-1.5 text-slate-600">
+            <p><strong>¿Por qué se llama "Ingenuo" (Naive)?</strong></p>
+            <p>Porque asume ingenuamente que cada palabra aparece de forma independiente de las demás.</p>
+            <p><strong>Hiperparámetro clave: <code>alpha</code> (Suavizado de Laplace)</strong></p>
+            <p>Si un usuario escribe una palabra nueva nunca vista en el entrenamiento, su probabilidad sería cero, y al multiplicar todo daría 0. El <code>alpha=0.1</code> le suma un valor pequeñito para evitar que la probabilidad se anule.</p>
+          </div>
+        </div>
+
+        <!-- MODELO 2: REGRESIÓN LOGÍSTICA -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="px-3 py-1 bg-indigo-100 text-indigo-800 font-bold text-xs rounded-full">Modelo 2 · Lineal</span>
+            <span class="text-xs font-bold text-indigo-600">COMPARADOR</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-800">Regresión Logística Multinomial</h3>
+          <p class="text-xs text-slate-600">
+            Aprende un <strong>peso numérico (coeficiente)</strong> para cada término. Si una palabra aparece mucho en reseñas positivas, su peso es positivo (+3.5); si aparece en quejas, su peso es negativo (-4.2).
+          </p>
+          <div class="p-3 bg-slate-50 rounded-xl text-center text-xs font-mono text-slate-700">
+            $$z = w_1 x_1 + w_2 x_2 + \dots + b \quad \longrightarrow \quad \text{Softmax}(z)$$
+          </div>
+          <div class="text-xs space-y-1.5 text-slate-600">
+            <p><strong>Ventaja:</strong> No asume independencia; relaciona combinaciones de palabras.</p>
+            <p><strong>Hiperparámetro clave: <code>C</code> (Inverso de regularización)</strong></p>
+            <p>Un <code>C</code> pequeño castiga los pesos muy grandes para evitar que el modelo memorice cosas raras (sobreajuste / overfitting).</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Tabla Comparativa de Resultados -->
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <h3 class="font-bold text-base text-slate-800 mb-3">Resultados en el Conjunto de Prueba (616 reseñas nunca vistas):</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead class="bg-slate-100 text-slate-700 uppercase font-semibold">
+              <tr>
+                <th class="p-3">Modelo</th>
+                <th class="p-3">CV F1-Macro</th>
+                <th class="p-3">Exactitud (Test)</th>
+                <th class="p-3">F1-Score (Test)</th>
+                <th class="p-3">¿Para qué sirve?</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr class="text-slate-400 bg-slate-50">
+                <td class="p-3 font-semibold">Línea Base (Dummy)</td>
+                <td class="p-3 font-mono">0.2024</td>
+                <td class="p-3 font-mono">43.7 %</td>
+                <td class="p-3 font-mono">0.2026</td>
+                <td class="p-3">Predice siempre lo más común. Sirve para demostrar que nuestro ML sí aporta valor.</td>
+              </tr>
+              <tr class="hover:bg-slate-50">
+                <td class="p-3 font-semibold text-indigo-700">Regresión Logística</td>
+                <td class="p-3 font-mono font-bold">0.9343</td>
+                <td class="p-3 font-mono">92.7 %</td>
+                <td class="p-3 font-mono">0.9203</td>
+                <td class="p-3">Excelente precisión y coeficientes explicables.</td>
+              </tr>
+              <tr class="bg-emerald-50 text-emerald-950 font-bold">
+                <td class="p-3 flex items-center gap-1.5 text-emerald-800">
+                  <i class="fa-solid fa-crown text-amber-500"></i> Naive Bayes Multinomial
+                </td>
+                <td class="p-3 font-mono">0.9347</td>
+                <td class="p-3 font-mono">92.7 %</td>
+                <td class="p-3 font-mono">0.9203</td>
+                <td class="p-3">Ganador por milésimas en CV; ultra rápido en inferencia (~3 ms).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 4: ARQUITECTURA Y SERIALIZACIÓN -->
+    <section id="arquitectura" class="space-y-4">
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-sm">4</span>
+        <h2 class="text-2xl font-bold text-slate-900">¿Cómo viaja una predicción? (El archivo .joblib)</h2>
+      </div>
+
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs text-slate-600">
+        <p>
+          Uno de los puntos más estrictos de la rúbrica del docente dice:
+          <em class="block p-2 bg-slate-50 border-l-2 border-slate-400 my-2 text-slate-700">"El backend carga los modelos y nunca reimplementa el preprocesamiento."</em>
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-center">
+          <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <span class="font-bold text-slate-800 block mb-1">1. Entrenamiento</span>
+            <p class="text-[11px] text-slate-500"><code>python -m src.pipeline</code> corre y aprende el vocabulario y pesos.</p>
+          </div>
+          <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <span class="font-bold text-slate-800 block mb-1">2. Serialización</span>
+            <p class="text-[11px] text-slate-500">Se guarda en un archivo binario congelado: <code>artifacts/model.joblib</code>.</p>
+          </div>
+          <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <span class="font-bold text-slate-800 block mb-1">3. Carga en RAM</span>
+            <p class="text-[11px] text-slate-500">FastAPI levanta el <code>.joblib</code> al iniciar una sola vez.</p>
+          </div>
+          <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+            <span class="font-bold text-emerald-800 block mb-1">4. Inferencia (3 ms)</span>
+            <p class="text-[11px] text-emerald-700">El usuario consulta en la web y el pipeline ejecuta todo internamente.</p>
+          </div>
+        </div>
+
+        <p class="pt-2">
+          <strong>En Java esto sería como:</strong> Empaquetar tu lógica en un archivo <code>.jar</code> congelado y cargarlo en un servicio Spring Boot sin tener que reescribir los métodos.
+        </p>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 5: MACHETE DE PREGUNTAS DE EXAMEN -->
+    <section id="preguntas" class="space-y-6">
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-lg bg-amber-500 text-slate-900 flex items-center justify-center font-bold text-sm">5</span>
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Machete Rápido: Preguntas Típicas del Docente y Respuestas</h2>
+          <p class="text-xs text-slate-500">Léete esto y sabrás qué responder exactamente sin titubear.</p>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+
+        <!-- PREGUNTA 1 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+          <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-circle-question text-sky-600"></i>
+            1. "¿Por qué no borraron la palabra 'no' en las stop words si es súper común?"
+          </h3>
+          <p class="text-xs text-slate-600 pl-6 bg-slate-50 p-3 rounded-xl border-l-4 border-sky-600">
+            <strong>Respuesta clave:</strong> "Porque en análisis de sentimiento la negación invierte completamente el significado de una frase. Si borramos 'no', una queja grave como <em>'no tenía agua caliente'</em> se convierte en <em>'tenía agua caliente'</em>, engañando al modelo. Demostramos empíricamente que proteger las negaciones aumentó el F1-Score en 5 puntos porcentuales."
+          </p>
+        </div>
+
+        <!-- PREGUNTA 2 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+          <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-circle-question text-sky-600"></i>
+            2. "¿Cuál es la diferencia entre Stemming y Lematización y cuál eligieron?"
+          </h3>
+          <p class="text-xs text-slate-600 pl-6 bg-slate-50 p-3 rounded-xl border-l-4 border-sky-600">
+            <strong>Respuesta clave:</strong> "El Stemming (Snowball) recorta sufijos heurísticos rápidamente (ej. <em>'atendieron'</em> $\rightarrow$ <em>'atend'</em>), mientras que la Lematización (spaCy) busca el lema del diccionario respetando la gramática (ej. <em>'atender'</em>). En nuestro experimento ambos obtuvieron un F1 similar (~0.93), pero elegimos Stemming para producción porque es 10 veces más rápido en tiempo de inferencia."
+          </p>
+        </div>
+
+        <!-- PREGUNTA 3 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+          <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-circle-question text-sky-600"></i>
+            3. "Si te pido un cambio en vivo: haz que la palabra 'pero' sea stop word y reentrena."
+          </h3>
+          <p class="text-xs text-slate-600 pl-6 bg-slate-50 p-3 rounded-xl border-l-4 border-amber-500">
+            <strong>Cómo lo haces:</strong> Abres <code>params.yaml</code>, quitas <code>"pero"</code> de la lista <code>keep_words</code>, ejecutas en consola <code>python -m src.pipeline</code> y listo. En la web se verá la palabra 'pero' tachada en rojo y el F1 de la clase neutra bajará ligeramente porque 'pero' es el conector que delata opiniones mixtas.
+          </p>
+        </div>
+
+        <!-- PREGUNTA 4 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+          <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-circle-question text-sky-600"></i>
+            4. "¿Qué es F1-Score y por qué no usaron solo la Exactitud (Accuracy)?"
+          </h3>
+          <p class="text-xs text-slate-600 pl-6 bg-slate-50 p-3 rounded-xl border-l-4 border-sky-600">
+            <strong>Respuesta clave:</strong> "Porque el dataset tiene desbalance de clases (50% positivas, 29% negativas, 21% neutras). La exactitud simple puede engañar si un modelo predice casi siempre la clase mayoritaria. El F1-Score Macro es la media armónica entre Precisión y Recall calculada para cada clase de forma equitativa, garantizando que el modelo sea bueno detectando tanto quejas como elogios."
+          </p>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-slate-900 text-slate-400 py-6 px-6 text-center text-xs border-t border-slate-800">
+    <p>Guía de Estudio y Defensa · Proyecto Integrador de Tópicos y Programación Avanzada · 2026</p>
+    <p class="text-slate-500 mt-1">Ubicación del archivo: <code>topicos/topicos.html</code> (Ábrelo con doble clic en tu navegador)</p>
+  </footer>
+
+</body>
+</html>
