@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aloja-Te Bolivia · Clasificador de Reseñas de Alojamientos con NLP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    .gradient-bg {
+      background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+  <!-- Header -->
+  <header class="gradient-bg text-white shadow-lg sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/20 shadow-inner">
+          <i class="fa-solid fa-hotel text-amber-300 text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+            Aloja-Te Bolivia
+            <span class="text-xs bg-amber-400 text-slate-900 font-semibold px-2 py-0.5 rounded-full">NLP & ML</span>
+          </h1>
+          <p class="text-xs text-sky-100">Clasificador de Sentimiento y Auditoría de Reseñas Turísticas</p>
+        </div>
+      </div>
+      
+      <!-- Navegación por pestañas -->
+      <nav class="flex bg-black/20 p-1 rounded-xl text-sm font-medium">
+        <button onclick="cambiarPestana('analizar')" id="tab-analizar" class="px-4 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">
+          <i class="fa-solid fa-magnifying-glass mr-1.5 text-sky-600"></i>Analizar Reseña
+        </button>
+        <button onclick="cambiarPestana('lote')" id="tab-lote" class="px-4 py-1.5 rounded-lg text-white hover:text-amber-200 transition">
+          <i class="fa-solid fa-layer-group mr-1.5"></i>Lote CSV
+        </button>
+        <button onclick="cambiarPestana('metricas')" id="tab-metricas" class="px-4 py-1.5 rounded-lg text-white hover:text-amber-200 transition">
+          <i class="fa-solid fa-chart-column mr-1.5"></i>Métricas & Modelos
+        </button>
+        <button onclick="cambiarPestana('errores')" id="tab-errores" class="px-4 py-1.5 rounded-lg text-white hover:text-amber-200 transition">
+          <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Análisis de Errores
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Contenedor Principal -->
+  <main class="max-w-7xl mx-auto px-4 py-8 flex-grow w-full">
+
+    <!-- SECCIÓN 1: ANALIZAR RESEÑA -->
+    <section id="sec-analizar" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Input de la reseña -->
+        <div class="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="flex justify-between items-center mb-3">
+              <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-pen-to-square text-sky-600"></i>Ingresar Reseña
+              </h2>
+              <span id="contador-chars" class="text-xs text-slate-400 font-mono">0 caracteres</span>
+            </div>
+            
+            <textarea id="texto-resena" rows="6" placeholder="Escribe aquí la opinión del huésped... ej. 'La habitación estaba súper limpia y el anfitrión fue cordial, pero el wifi fallaba un poco.'" class="w-full p-3.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:outline-none transition resize-none"></textarea>
+
+            <!-- Ejemplos rápidos -->
+            <div class="mt-4">
+              <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Probar ejemplos del dominio:</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="cargarEjemplo(1)" class="text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition">Positiva con emoji</button>
+                <button onclick="cargarEjemplo(2)" class="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-lg transition">Negación ('no tenía agua')</button>
+                <button onclick="cargarEjemplo(3)" class="text-xs bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg transition">Mixta ('pero')</button>
+                <button onclick="cargarEjemplo(4)" class="text-xs bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-2.5 py-1 rounded-lg transition">Ironía / Sarcasmo</button>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="clasificarResena()" id="btn-clasificar" class="mt-6 w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-bolt"></i> Clasificar con Pipeline NLP
+          </button>
+        </div>
+
+        <!-- Resultados y desglose -->
+        <div class="lg:col-span-7 space-y-6">
+          
+          <!-- Card de predicción -->
+          <div id="card-resultado" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Predicción del Modelo</span>
+                <div class="flex items-center gap-3 mt-1">
+                  <span id="badge-sentimiento" class="px-4 py-1 rounded-full text-base font-bold bg-slate-100 text-slate-600">
+                    Esperando texto...
+                  </span>
+                  <span id="texto-confianza" class="text-sm font-semibold text-slate-500"></span>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="text-xs text-slate-400 block">Latencia de Inferencia</span>
+                <span id="latencia-ms" class="text-sm font-mono font-bold text-sky-700">- ms</span>
+              </div>
+            </div>
+
+            <!-- Barras de probabilidad -->
+            <div class="mt-4 space-y-2">
+              <div class="flex justify-between text-xs font-medium text-slate-600">
+                <span>Distribución de Probabilidades</span>
+              </div>
+              <div class="space-y-1.5 text-xs">
+                <div>
+                  <div class="flex justify-between mb-0.5">
+                    <span class="text-emerald-700 font-semibold">Positivo</span>
+                    <span id="prob-pos" class="font-mono">0%</span>
+                  </div>
+                  <div class="w-full bg-slate-100 rounded-full h-2">
+                    <div id="bar-pos" class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between mb-0.5">
+                    <span class="text-amber-700 font-semibold">Neutro</span>
+                    <span id="prob-neu" class="font-mono">0%</span>
+                  </div>
+                  <div class="w-full bg-slate-100 rounded-full h-2">
+                    <div id="bar-neu" class="bg-amber-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between mb-0.5">
+                    <span class="text-rose-700 font-semibold">Negativo</span>
+                    <span id="prob-neg" class="font-mono">0%</span>
+                  </div>
+                  <div class="w-full bg-slate-100 rounded-full h-2">
+                    <div id="bar-neg" class="bg-rose-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desglose paso a paso de NLP -->
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
+              <i class="fa-solid fa-diagram-project text-sky-600"></i>
+              Pipeline de NLP: Paso a Paso
+            </h3>
+            
+            <div class="space-y-3.5 text-xs">
+              <!-- 1. Normalización -->
+              <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="font-bold text-sky-800 block mb-1">1. Normalización (minúsculas, URLs, emojis y jerga)</span>
+                <p id="nlp-normalizado" class="font-mono text-slate-600 italic">Escribe un texto para ver la normalización...</p>
+              </div>
+
+              <!-- 2. Tokenización -->
+              <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="font-bold text-sky-800 block mb-1">2. Tokenización (tokens de más de 1 caracter)</span>
+                <div id="nlp-tokens" class="flex flex-wrap gap-1 text-slate-500">Ningún token aún.</div>
+              </div>
+
+              <!-- 3. Stop words eliminadas -->
+              <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div class="flex justify-between items-center mb-1">
+                  <span class="font-bold text-sky-800">3. Stop Words eliminadas (lista adaptada)</span>
+                  <span class="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded">Negaciones protegidas</span>
+                </div>
+                <div id="nlp-stopwords" class="flex flex-wrap gap-1 text-slate-400">Sin stop words.</div>
+              </div>
+
+              <!-- 4. Raíces / Lemas resultantes -->
+              <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="font-bold text-sky-800 block mb-1">4. Reducción Morfológica y Tokens Finales a TF-IDF</span>
+                <div id="nlp-final" class="flex flex-wrap gap-1 font-mono font-semibold text-indigo-700">Esperando procesamiento...</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: LOTE CSV -->
+    <section id="sec-lote" class="space-y-6 hidden">
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2">
+          <i class="fa-solid fa-file-csv text-sky-600"></i> Auditoría Masiva de Reseñas por Lote
+        </h2>
+        <p class="text-sm text-slate-500 mb-4">Ingresa múltiples reseñas (una por línea) para clasificarlas en masa.</p>
+
+        <textarea id="texto-lote" rows="6" class="w-full p-3.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:outline-none font-mono" placeholder="Habitación impecable y vista hermosa&#10;No había agua caliente en la ducha&#10;Regular, hotel de paso sin lujos"></textarea>
+
+        <div class="mt-4 flex gap-3">
+          <button onclick="clasificarLote()" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl shadow transition">
+            <i class="fa-solid fa-play mr-1.5"></i> Procesar Lote
+          </button>
+        </div>
+
+        <div id="resultado-lote" class="mt-6 hidden">
+          <div class="grid grid-cols-3 gap-4 mb-4">
+            <div class="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
+              <span class="text-xs text-emerald-700 font-bold block">POSITIVAS</span>
+              <span id="lote-pos" class="text-2xl font-extrabold text-emerald-800">0</span>
+            </div>
+            <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-center">
+              <span class="text-xs text-amber-700 font-bold block">NEUTRAS</span>
+              <span id="lote-neu" class="text-2xl font-extrabold text-amber-800">0</span>
+            </div>
+            <div class="p-4 bg-rose-50 border border-rose-200 rounded-xl text-center">
+              <span class="text-xs text-rose-700 font-bold block">NEGATIVAS</span>
+              <span id="lote-neg" class="text-2xl font-extrabold text-rose-800">0</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+              <thead class="bg-slate-100 text-slate-700 uppercase font-semibold">
+                <tr>
+                  <th class="p-3">#</th>
+                  <th class="p-3">Texto de la Reseña</th>
+                  <th class="p-3">Sentimiento Predicho</th>
+                  <th class="p-3">Confianza</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-lote-cuerpo" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 3: MÉTRICAS Y COMPARACIÓN DE MODELOS -->
+    <section id="sec-metricas" class="space-y-6 hidden">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <span class="text-xs text-slate-400 font-bold uppercase block mb-1">Modelo en Producción</span>
+          <h3 id="metric-prod-name" class="text-lg font-bold text-sky-800">-</h3>
+          <p class="text-xs text-slate-500 mt-1">Elegido por mayor F1 macro en validación cruzada estratificada.</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <span class="text-xs text-slate-400 font-bold uppercase block mb-1">Exactitud en Prueba (Test Acc)</span>
+          <h3 id="metric-prod-acc" class="text-2xl font-extrabold text-emerald-600">- %</h3>
+          <p class="text-xs text-slate-500 mt-1">Evaluado sobre 616 reseñas nunca vistas.</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <span class="text-xs text-slate-400 font-bold uppercase block mb-1">F1 Macro (Test)</span>
+          <h3 id="metric-prod-f1" class="text-2xl font-extrabold text-indigo-600">-</h3>
+          <p class="text-xs text-slate-500 mt-1">Promedio armónico balanceado entre clases.</p>
+        </div>
+      </div>
+
+      <!-- Tabla Comparativa Oficial -->
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-table text-sky-600"></i> Tabla Comparativa de Modelos
+        </h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead class="bg-slate-100 text-slate-700 uppercase font-semibold">
+              <tr>
+                <th class="p-3">Modelo</th>
+                <th class="p-3">Configuración NLP</th>
+                <th class="p-3">CV F1 Macro</th>
+                <th class="p-3">Exactitud (Test)</th>
+                <th class="p-3">F1 Macro (Test)</th>
+                <th class="p-3">F1 Negativo</th>
+                <th class="p-3">F1 Neutro</th>
+                <th class="p-3">F1 Positivo</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-modelos-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Efecto de Decisiones Técnicas (Stemming vs Lemmatización, etc.) -->
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-code-compare text-sky-600"></i> Efecto de cada Decisión Técnica (F1 Macro en CV)
+        </h3>
+        <div id="grid-factores" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 4: ANÁLISIS DE ERRORES -->
+    <section id="sec-errores" class="space-y-6 hidden">
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-2 flex items-center gap-2">
+          <i class="fa-solid fa-bug text-rose-600"></i> Análisis de Errores por Fenómeno Lingüístico
+        </h3>
+        <p class="text-xs text-slate-500 mb-4">Muestra la exactitud del modelo frente a desafíos reales como negaciones, opiniones mixtas e ironía.</p>
+        <div id="grid-fenomenos" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+      </div>
+
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-circle-question text-amber-500"></i> Ejemplos Representativos de Falsos Positivos / Falsos Negativos
+        </h3>
+        <div id="lista-errores" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+    Proyecto Integrador · Tópicos y Programación Avanzada · Aloja-Te Bolivia &copy; 2026
+  </footer>
+
+  <!-- Lógica JavaScript -->
+  <script>
+    const EJEMPLOS = {
+      1: "Nuestra estadía fue maravillosa, la habitación estaba completamente limpia y el anfitrión muy cordial. Volveríamos sin dudarlo! 😍🛌✨",
+      2: "No había agua caliente en la ducha y nunca solucionaron el reclamo a pesar del frío intenso. No lo recomiendo para nada.",
+      3: "La cama era súper cómoda y las sábanas suaves, pero el wifi se cortaba a cada rato y salía agua tibia.",
+      4: "Hermoso detalle despertarse a las 5 am con taladros al lado de la cama y una pared de ladrillo a 5 cm de la ventana. 🙃"
+    };
+
+    function cargarEjemplo(id) {
+      document.getElementById('texto-resena').value = EJEMPLOS[id];
+      actualizarContador();
+      clasificarResena();
+    }
+
+    function actualizarContador() {
+      const len = document.getElementById('texto-resena').value.length;
+      document.getElementById('contador-chars').innerText = `${len} caracteres`;
+    }
+
+    document.getElementById('texto-resena').addEventListener('input', actualizarContador);
+
+    function cambiarPestana(p) {
+      ['analizar', 'lote', 'metricas', 'errores'].forEach(id => {
+        document.getElementById(`sec-${id}`).classList.add('hidden');
+        document.getElementById(`tab-${id}`).className = 'px-4 py-1.5 rounded-lg text-white hover:text-amber-200 transition';
+      });
+      document.getElementById(`sec-${p}`).classList.remove('hidden');
+      document.getElementById(`tab-${p}`).className = 'px-4 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition';
+
+      if (p === 'metricas' || p === 'errores') {
+        cargarMetricas();
+      }
+    }
+
+    async function clasificarResena() {
+      const texto = document.getElementById('texto-resena').value.trim();
+      if (!texto) {
+        alert("Por favor escribe una reseña antes de clasificar.");
+        return;
+      }
+
+      const btn = document.getElementById('btn-clasificar');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
+
+      try {
+        const resp = await fetch('/api/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ texto })
+        });
+
+        if (!resp.ok) {
+          const err = await resp.json();
+          alert(`Error: ${err.detail || 'Fallo en la inferencia'}`);
+          return;
+        }
+
+        const data = await resp.json();
+        mostrarResultado(data);
+      } catch (err) {
+        alert("Error de conexión con el backend: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Clasificar con Pipeline NLP';
+      }
+    }
+
+    function mostrarResultado(d) {
+      const badge = document.getElementById('badge-sentimiento');
+      badge.innerText = d.sentimiento.toUpperCase();
+      
+      if (d.sentimiento === 'positivo') {
+        badge.className = 'px-4 py-1 rounded-full text-base font-bold bg-emerald-100 text-emerald-800 border border-emerald-300';
+      } else if (d.sentimiento === 'negativo') {
+        badge.className = 'px-4 py-1 rounded-full text-base font-bold bg-rose-100 text-rose-800 border border-rose-300';
+      } else {
+        badge.className = 'px-4 py-1 rounded-full text-base font-bold bg-amber-100 text-amber-800 border border-amber-300';
+      }
+
+      document.getElementById('texto-confianza').innerText = `Confianza: ${(d.probabilidad * 100).toFixed(1)}%`;
+      document.getElementById('latencia-ms').innerText = `${d.latencia_ms} ms`;
+
+      // Barras
+      const probs = d.distribucion_probabilidades;
+      document.getElementById('prob-pos').innerText = `${((probs.positivo || 0) * 100).toFixed(1)}%`;
+      document.getElementById('bar-pos').style.width = `${((probs.positivo || 0) * 100)}%`;
+
+      document.getElementById('prob-neu').innerText = `${((probs.neutro || 0) * 100).toFixed(1)}%`;
+      document.getElementById('bar-neu').style.width = `${((probs.neutro || 0) * 100)}%`;
+
+      document.getElementById('prob-neg').innerText = `${((probs.negativo || 0) * 100).toFixed(1)}%`;
+      document.getElementById('bar-neg').style.width = `${((probs.negativo || 0) * 100)}%`;
+
+      // Desglose NLP
+      const nlp = d.desglose_nlp;
+      document.getElementById('nlp-normalizado').innerText = nlp.normalizado || '-';
+
+      const renderTokens = (arr, elId, estilo) => {
+        const el = document.getElementById(elId);
+        if (!arr || arr.length === 0) {
+          el.innerHTML = '<span class="text-slate-400 italic">Ninguno</span>';
+          return;
+        }
+        el.innerHTML = arr.map(t => `<span class="px-2 py-0.5 rounded ${estilo}">${t}</span>`).join(' ');
+      };
+
+      renderTokens(nlp.tokens, 'nlp-tokens', 'bg-slate-200 text-slate-800');
+      renderTokens(nlp.stop_words_eliminadas, 'nlp-stopwords', 'bg-rose-100 text-rose-700 line-through');
+      renderTokens(nlp.tokens_finales, 'nlp-final', 'bg-indigo-100 text-indigo-800');
+    }
+
+    async function clasificarLote() {
+      const raw = document.getElementById('texto-lote').value.trim();
+      const lineas = raw.split('\n').map(l => l.trim()).filter(l => l.length > 2);
+      if (lineas.length === 0) {
+        alert("Ingresa al menos una línea válida.");
+        return;
+      }
+
+      const resp = await fetch('/api/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resenas: lineas })
+      });
+      const data = await resp.json();
+
+      document.getElementById('resultado-lote').classList.remove('hidden');
+      document.getElementById('lote-pos').innerText = data.resumen_sentimientos.positivo || 0;
+      document.getElementById('lote-neu').innerText = data.resumen_sentimientos.neutro || 0;
+      document.getElementById('lote-neg').innerText = data.resumen_sentimientos.negativo || 0;
+
+      const cuerpo = document.getElementById('tabla-lote-cuerpo');
+      cuerpo.innerHTML = data.resultados.map((r, i) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-3 text-slate-400 font-mono">${i + 1}</td>
+          <td class="p-3 font-medium text-slate-700">${r.texto}</td>
+          <td class="p-3 font-bold ${r.sentimiento === 'positivo' ? 'text-emerald-600' : r.sentimiento === 'negativo' ? 'text-rose-600' : 'text-amber-600'}">${r.sentimiento.toUpperCase()}</td>
+          <td class="p-3 font-mono">${(r.probabilidad * 100).toFixed(1)}%</td>
+        </tr>
+      `).join('');
+    }
+
+    async function cargarMetricas() {
+      try {
+        const resp = await fetch('/api/metrics');
+        const m = await resp.json();
+
+        // Cards
+        document.getElementById('metric-prod-name').innerText = m.production.label;
+        document.getElementById('metric-prod-acc').innerText = `${(m.production.test_accuracy * 100).toFixed(1)} %`;
+        document.getElementById('metric-prod-f1').innerText = m.production.test_f1_macro.toFixed(4);
+
+        // Tabla comparativa
+        const tbody = document.getElementById('tabla-modelos-body');
+        tbody.innerHTML = m.models.map(mod => `
+          <tr class="${mod.name === m.production.name ? 'bg-sky-50 font-semibold' : 'hover:bg-slate-50'}">
+            <td class="p-3">${mod.label} ${mod.name === m.production.name ? '<span class="text-[10px] bg-sky-200 text-sky-800 px-1.5 py-0.5 rounded ml-1">Producción</span>' : ''}</td>
+            <td class="p-3 text-slate-500 font-mono">${mod.config.normalizer || '-'} | sw:${mod.config.stopword_list || '-'} | ngram:${mod.config.ngram_range ? mod.config.ngram_range.join('-') : '-'}</td>
+            <td class="p-3 font-mono font-bold">${mod.cv_f1_macro.toFixed(4)}</td>
+            <td class="p-3 font-mono">${(mod.test.accuracy * 100).toFixed(1)} %</td>
+            <td class="p-3 font-mono font-bold">${mod.test.f1_macro.toFixed(4)}</td>
+            <td class="p-3 font-mono text-rose-600">${mod.test.f1_por_clase.negativo.toFixed(3)}</td>
+            <td class="p-3 font-mono text-amber-600">${mod.test.f1_por_clase.neutro.toFixed(3)}</td>
+            <td class="p-3 font-mono text-emerald-600">${mod.test.f1_por_clase.positivo.toFixed(3)}</td>
+          </tr>
+        `).join('');
+
+        // Factores
+        const factoresGrid = document.getElementById('grid-factores');
+        const labelsMap = {
+          normalizer: "Normalización",
+          stopword_list: "Lista Stopwords",
+          ngram_range: "Rango N-gramas",
+          model: "Familia de Modelo"
+        };
+        factoresGrid.innerHTML = Object.entries(m.factor_effects).map(([k, vals]) => `
+          <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+            <span class="text-xs font-bold text-slate-700 block mb-2">${labelsMap[k] || k}</span>
+            <div class="space-y-1 text-xs">
+              ${Object.entries(vals).map(([opt, score]) => `
+                <div class="flex justify-between font-mono">
+                  <span class="text-slate-600">${opt}:</span>
+                  <span class="font-bold text-sky-700">${score}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+
+        // Fenómenos
+        const fenGrid = document.getElementById('grid-fenomenos');
+        if (m.accuracy_by_phenomenon) {
+          fenGrid.innerHTML = Object.entries(m.accuracy_by_phenomenon).map(([fen, info]) => `
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] font-bold uppercase text-slate-600 block truncate">${fen}</span>
+              <span class="text-lg font-extrabold text-slate-800">${(info.exactitud * 100).toFixed(0)}%</span>
+              <span class="text-[10px] text-slate-400 block">${info.total_muestras} muestras</span>
+            </div>
+          `).join('');
+        }
+
+        // Ejemplos de error
+        const listaErr = document.getElementById('lista-errores');
+        if (m.error_examples && m.error_examples.length > 0) {
+          listaErr.innerHTML = m.error_examples.map(err => `
+            <div class="p-3.5 bg-slate-50 rounded-xl border-l-4 border-rose-500 text-xs space-y-1">
+              <p class="font-medium text-slate-800">"${err.texto}"</p>
+              <div class="flex flex-wrap gap-2 text-[11px] text-slate-500">
+                <span>Real: <strong class="text-slate-700">${err.etiqueta_real}</strong></span>
+                <span>Predicho: <strong class="text-rose-600">${err.predicho}</strong></span>
+                <span>Fenómeno: <span class="bg-slate-200 text-slate-700 px-1 rounded">${err.fenomeno}</span></span>
+                <span>Confianza: <strong class="font-mono">${(err.confianza * 100).toFixed(1)}%</strong></span>
+              </div>
+            </div>
+          `).join('');
+        }
+      } catch (e) {
+        console.error("Error al cargar métricas:", e);
+      }
+    }
+  </script>
+</body>
+</html>
