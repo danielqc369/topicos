@@ -533,5 +533,172 @@
       }
     }
   </script>
+
+  <!-- Copiloto IA Harness (2do Parcial Tópicos) -->
+  <div id="copiloto-root">
+    <button id="copiloto-fab" title="Abrir Copiloto Aloja-Te"
+      style="position:fixed;right:20px;bottom:20px;z-index:9999;width:56px;height:56px;border-radius:9999px;background:linear-gradient(135deg,#2563eb,#4338ca);color:#fff;border:2px solid rgba(255,255,255,0.4);box-shadow:0 10px 25px rgba(37,99,235,0.4);cursor:pointer;font-size:22px;display:flex;align-items:center;justify-content:center;">
+      🤖
+    </button>
+
+    <div id="copiloto-panel"
+      style="display:none;position:fixed;right:20px;bottom:86px;z-index:9999;width:390px;max-width:calc(100vw - 32px);height:540px;max-height:80vh;background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 20px 50px rgba(15,23,42,0.25);flex-direction:column;overflow:hidden;font-family:Inter,system-ui,sans-serif;">
+      <div style="padding:12px 16px;background:linear-gradient(90deg,#2563eb,#4338ca);color:#fff;display:flex;align-items:center;justify-content:space-between;">
+        <div>
+          <div style="font-weight:700;font-size:13px;">Copiloto IA Aloja-Te</div>
+          <div style="font-size:10px;opacity:0.9;">Harness Groq + Clasificador 1er Parcial</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <select id="copiloto-rol" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.3);border-radius:8px;font-size:10px;padding:3px 6px;">
+            <option value="CLIENTE" style="color:#0f172a;">CLIENTE</option>
+            <option value="ANFITRION" style="color:#0f172a;">ANFITRION</option>
+            <option value="ADMINISTRADOR" style="color:#0f172a;">ADMINISTRADOR</option>
+          </select>
+          <button id="copiloto-tts" title="Voz" style="background:transparent;border:none;color:#fff;cursor:pointer;font-size:14px;">🔇</button>
+          <button id="copiloto-close" title="Cerrar" style="background:transparent;border:none;color:#fff;cursor:pointer;font-size:16px;">✕</button>
+        </div>
+      </div>
+
+      <div style="padding:8px 10px;border-bottom:1px solid #f1f5f9;display:flex;gap:6px;overflow-x:auto;">
+        <button class="cp-chip" data-msg='Clasifica esta reseña: "La atención fue excelente y la habitación muy limpia"' style="font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;white-space:nowrap;cursor:pointer;">Clasificar reseña</button>
+        <button class="cp-chip" data-msg="Busca hoteles en Santa Cruz" style="font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;white-space:nowrap;cursor:pointer;">Hoteles Santa Cruz</button>
+        <button class="cp-chip" data-msg="Genera un reporte PDF de alojamientos" style="font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;white-space:nowrap;cursor:pointer;">Reporte PDF</button>
+        <button class="cp-chip" data-msg="Oculta la reseña R-105" style="font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;white-space:nowrap;cursor:pointer;">Moderar HITL</button>
+      </div>
+
+      <div id="copiloto-msgs" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12px;background:#f8fafc;"></div>
+
+      <form id="copiloto-form" style="padding:10px;border-top:1px solid #e2e8f0;display:flex;gap:6px;background:#fff;">
+        <button type="button" id="copiloto-mic" title="Dictar por voz" style="padding:8px 10px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;cursor:pointer;">🎤</button>
+        <input id="copiloto-input" type="text" placeholder="Escribe tu consulta o reseña..." style="flex:1;padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:12px;outline:none;" />
+        <button type="submit" style="padding:8px 14px;border-radius:10px;background:#2563eb;color:#fff;border:none;font-weight:700;font-size:12px;cursor:pointer;">Enviar</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const AGENTE_URL = 'http://localhost:8010';
+      const fab = document.getElementById('copiloto-fab');
+      const panel = document.getElementById('copiloto-panel');
+      const closeBtn = document.getElementById('copiloto-close');
+      const msgsEl = document.getElementById('copiloto-msgs');
+      const form = document.getElementById('copiloto-form');
+      const input = document.getElementById('copiloto-input');
+      const rolEl = document.getElementById('copiloto-rol');
+      const ttsBtn = document.getElementById('copiloto-tts');
+      const micBtn = document.getElementById('copiloto-mic');
+      let ttsOn = false;
+      let draftState = JSON.parse(sessionStorage.getItem('topicos_draft') || '{}');
+      const historial = [];
+
+      function addMsg(remitente, texto, extra = {}) {
+        historial.push({ remitente, texto });
+        const wrap = document.createElement('div');
+        wrap.style.alignSelf = remitente === 'USUARIO' ? 'flex-end' : 'flex-start';
+        wrap.style.maxWidth = '88%';
+        const bubble = document.createElement('div');
+        bubble.style.padding = '8px 12px';
+        bubble.style.borderRadius = '14px';
+        bubble.style.whiteSpace = 'pre-wrap';
+        bubble.style.background = remitente === 'USUARIO' ? '#2563eb' : (extra.esError ? '#fef2f2' : '#ffffff');
+        bubble.style.color = remitente === 'USUARIO' ? '#ffffff' : (extra.esError ? '#b91c1c' : '#1e293b');
+        bubble.style.border = remitente === 'USUARIO' ? 'none' : '1px solid #e2e8f0';
+        bubble.textContent = texto;
+        wrap.appendChild(bubble);
+
+        if (extra.reporte) {
+          const btnPdf = document.createElement('button');
+          btnPdf.textContent = '📄 Descargar ' + extra.reporte.nombreArchivo;
+          btnPdf.style.cssText = 'margin-top:6px;width:100%;padding:7px;border-radius:10px;background:#4338ca;color:#fff;border:none;font-weight:700;font-size:11px;cursor:pointer;';
+          btnPdf.onclick = () => {
+            const bin = atob(extra.reporte.pdfBase64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+            const a = document.createElement('a'); a.href = url; a.download = extra.reporte.nombreArchivo; a.click();
+          };
+          wrap.appendChild(btnPdf);
+        }
+
+        if (extra.confirmacion) {
+          const card = document.createElement('div');
+          card.style.cssText = 'margin-top:6px;padding:10px;border-radius:12px;background:#fffbeb;border:1px solid #fcd34d;font-size:11px;';
+          card.innerHTML = '<strong>' + extra.confirmacion.titulo + '</strong><div style="margin:4px 0;color:#475569;">' + extra.confirmacion.detalle + '</div>';
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;gap:6px;margin-top:6px;';
+          const okBtn = document.createElement('button');
+          okBtn.textContent = 'Confirmar';
+          okBtn.style.cssText = 'flex:1;padding:6px;border-radius:8px;background:#059669;color:#fff;border:none;font-weight:700;cursor:pointer;';
+          okBtn.onclick = async () => {
+            const r = await fetch(AGENTE_URL + '/api/copiloto/confirmar', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tipoAccion: extra.confirmacion.tipoAccion, datos: extra.confirmacion.datos, idsSeleccionados: (extra.confirmacion.items || []).map(i => i.id), confirmado: true, rol: rolEl.value })
+            });
+            const d = await r.json();
+            card.remove();
+            draftState = {}; sessionStorage.setItem('topicos_draft', '{}');
+            addMsg('COPILOTO', d.mensaje || 'Confirmado.');
+          };
+          const cancelBtn = document.createElement('button');
+          cancelBtn.textContent = 'Cancelar';
+          cancelBtn.style.cssText = 'flex:1;padding:6px;border-radius:8px;background:#fee2e2;color:#b91c1c;border:none;font-weight:700;cursor:pointer;';
+          cancelBtn.onclick = async () => {
+            await fetch(AGENTE_URL + '/api/copiloto/confirmar', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tipoAccion: extra.confirmacion.tipoAccion, datos: extra.confirmacion.datos, confirmado: false, rol: rolEl.value })
+            });
+            card.remove();
+            draftState = {}; sessionStorage.setItem('topicos_draft', '{}');
+            addMsg('COPILOTO', 'Acción cancelada.');
+          };
+          row.appendChild(okBtn); row.appendChild(cancelBtn); card.appendChild(row);
+          wrap.appendChild(card);
+        }
+
+        msgsEl.appendChild(wrap);
+        msgsEl.scrollTop = msgsEl.scrollHeight;
+        if (remitente === 'COPILOTO' && ttsOn && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(texto); u.lang = 'es-BO';
+          window.speechSynthesis.speak(u);
+        }
+      }
+
+      addMsg('COPILOTO', 'Hola, soy el Copiloto IA de Aloja-Te. Puedo clasificar reseñas con el modelo del 1er parcial, consultar alojamientos/reservas o generar reportes PDF.');
+
+      async function send(txt) {
+        const msg = (txt || '').trim();
+        if (!msg) return;
+        addMsg('USUARIO', msg);
+        input.value = '';
+        try {
+          const r = await fetch(AGENTE_URL + '/api/copiloto/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mensaje: msg, rol: rolEl.value, rutaActual: '/topicos', historial: historial.slice(-6), draftState })
+          });
+          const d = await r.json();
+          if (d.draftState) { draftState = d.draftState; sessionStorage.setItem('topicos_draft', JSON.stringify(draftState)); }
+          addMsg('COPILOTO', d.mensaje || 'Sin respuesta.', { confirmacion: d.confirmacionPendiente, reporte: d.reporteGenerado, esError: d.accion === 'ERROR' });
+        } catch {
+          addMsg('COPILOTO', 'No se pudo conectar al Agente IA en http://localhost:8010.', { esError: true });
+        }
+      }
+
+      fab.onclick = () => { panel.style.display = panel.style.display === 'none' ? 'flex' : 'none'; };
+      closeBtn.onclick = () => { panel.style.display = 'none'; };
+      ttsBtn.onclick = () => { ttsOn = !ttsOn; ttsBtn.textContent = ttsOn ? '🔊' : '🔇'; };
+      form.onsubmit = (e) => { e.preventDefault(); send(input.value); };
+      document.querySelectorAll('.cp-chip').forEach(b => { b.onclick = () => send(b.getAttribute('data-msg')); });
+      micBtn.onclick = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return;
+        const rec = new SR(); rec.lang = 'es-BO';
+        rec.onresult = (ev) => { input.value = ev.results[0][0].transcript; };
+        rec.start();
+      };
+    })();
+  </script>
 </body>
 </html>

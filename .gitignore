@@ -4,8 +4,11 @@ __pycache__/
 *$py.class
 *.so
 
-# Entornos virtuales
+# Entornos virtuales y secretos
 .venv/
+agente/.venv/
+.env
+agente/.env
 venv/
 env/
 ENV/
@@ -17,6 +20,7 @@ htmlcov/
 
 # Logs y temporales
 *.log
+agente/logs/
 tmp/
 temp/
 .DS_Store
