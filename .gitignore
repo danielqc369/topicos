@@ -20,7 +20,8 @@ htmlcov/
 
 # Logs y temporales
 *.log
-agente/logs/
+*.jsonl
+.env
 tmp/
 temp/
 .DS_Store

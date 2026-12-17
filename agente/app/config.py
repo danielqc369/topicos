@@ -19,12 +19,14 @@ class Settings:
         "CLASIFICADOR_URL", "http://localhost:8000/api/predict"
     ).strip()
     GATEWAY_URL: str = os.getenv("GATEWAY_URL", "http://localhost:8080").strip()
+    MS1_URL: str = os.getenv("MS1_URL", "http://localhost:3001").strip()
     MS_RESERVAS_URL: str = os.getenv("MS_RESERVAS_URL", "http://localhost:3002").strip()
 
     AGENTE_PORT: int = int(os.getenv("AGENTE_PORT", "8010"))
     LOG_TRACES_PATH: Path = BASE_DIR / os.getenv("LOG_TRACES_PATH", "logs/trazas.jsonl")
+    LOG_GAPS_PATH: Path = BASE_DIR / os.getenv("LOG_GAPS_PATH", "logs/tool_gaps.jsonl")
 
-    MAX_ITERACIONES: int = 4
+    MAX_ITERACIONES: int = 6
     HTTP_TIMEOUT_SECONDS: float = 12.0
 
 

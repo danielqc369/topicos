@@ -25,7 +25,9 @@ if pytest is not None:
     def preparar_entorno_test(tmp_path, monkeypatch):
         """Aísla el archivo de trazas y configura una clave ficticia para pruebas determinísticas."""
         trazas_file = tmp_path / "trazas_test.jsonl"
+        gaps_file = tmp_path / "tool_gaps_test.jsonl"
         monkeypatch.setattr(settings, "LOG_TRACES_PATH", trazas_file)
+        monkeypatch.setattr(settings, "LOG_GAPS_PATH", gaps_file)
         monkeypatch.setattr(settings, "GROQ_API_KEY", "gsk_test_reproducible_key")
         yield trazas_file
 
@@ -391,6 +393,664 @@ def test_caso_8_formulario_crear_alojamiento_hitl(preparar_entorno_test):
     assert data["accion"] == "CONFIRMAR"
     assert data["confirmacionPendiente"]["modoTarjeta"] == "FORMULARIO_ALOJAMIENTO"
     assert data["confirmacionPendiente"]["datos"]["titulo"] == "Cabaña Samaipata"
+
+
+def test_caso_9_ajuste_precio_lote_hitl(preparar_entorno_test):
+    """Flujo Anfitrión: aumentar 5% a casas de Santa Cruz con checklist seleccionable HITL."""
+
+    async def fake_get_json(url, token=None):
+        return [
+            {"idAlojamiento": "c-1", "titulo": "Casa Cabaña", "tipoPropiedad": "CASA", "ciudad": "Santa Cruz", "departamento": "Santa Cruz", "precioBaseNoche": 250},
+            {"idAlojamiento": "c-2", "titulo": "Hotel Central", "tipoPropiedad": "HOTEL", "ciudad": "Santa Cruz", "departamento": "Santa Cruz", "precioBaseNoche": 400},
+            {"idAlojamiento": "c-3", "titulo": "Casa Sopocachi", "tipoPropiedad": "CASA", "ciudad": "La Paz", "departamento": "La Paz", "precioBaseNoche": 300},
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_pct",
+                "proponer_ajuste_precio_lote_hitl",
+                {"departamento": "Santa Cruz", "tipoPropiedad": "CASA", "porcentaje": 5},
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "A mis casas de Santa Cruz auméntales 5% de precio por noche",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    assert data["confirmacionPendiente"]["tipoAccion"] == "AJUSTAR_PRECIO_LOTE"
+    assert len(data["confirmacionPendiente"]["items"]) == 1
+    assert data["confirmacionPendiente"]["items"][0]["id"] == "c-1"
+    assert "262.50" in data["confirmacionPendiente"]["items"][0]["subtitulo"]
+
+
+def test_caso_10_ranking_resenas_mis_propiedades(preparar_entorno_test):
+    """Flujo Anfitrión: saber cuál de sus propiedades tiene más comentarios negativos."""
+
+    async def fake_get_json(url, token=None):
+        if "/anfitrion/" in url:
+            return [
+                {"idAlojamiento": "p-1", "titulo": "Casa Norte", "ciudad": "La Paz", "tipoPropiedad": "CASA"},
+                {"idAlojamiento": "p-2", "titulo": "Casa Sur", "ciudad": "Santa Cruz", "tipoPropiedad": "CASA"},
+            ]
+        if "/p-1/" in url:
+            return [{"comentario": "Todo limpio", "sentimientoNlp": "POSITIVO", "puntuacionGeneral": 5}]
+        if "/p-2/" in url:
+            return [
+                {"comentario": "Mala atención", "sentimientoNlp": "NEGATIVO", "puntuacionGeneral": 2},
+                {"comentario": "Habitación sucia", "sentimientoNlp": "NEGATIVO", "puntuacionGeneral": 1},
+            ]
+        return []
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call("call_rank", "analizar_resenas_mis_propiedades", {"orden": "MAS_NEGATIVAS"}),
+            _groq_text("Tu propiedad con más comentarios negativos es Casa Sur (2 negativas)."),
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "¿Cuál de mis propiedades tiene más comentarios negativos?",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["rutaSeleccionada"] == "ANALISIS_RESENAS"
+    assert data["toolsEjecutadas"] == ["analizar_resenas_mis_propiedades"]
+    assert "casa sur" in data["mensaje"].lower()
+
+
+def test_caso_11_rbac_cliente_no_recibe_tools_admin():
+    """RBAC estricto: un CLIENTE nunca recibe tools de ADMINISTRADOR ni ANFITRION."""
+    from app.tool_registry import obtener_tools_por_rama
+
+    tools_admin_para_cliente = obtener_tools_por_rama("GESTION_USUARIOS", "CLIENTE")
+    nombres_admin_cliente = [t["function"]["name"] for t in tools_admin_para_cliente]
+    assert "consultar_usuarios" not in nombres_admin_cliente
+    assert "gestionar_usuario_hitl" not in nombres_admin_cliente
+    assert "consultar_metricas_plataforma" not in nombres_admin_cliente
+    assert "editar_perfil_hitl" in nombres_admin_cliente
+    tools_gestion_para_cliente = obtener_tools_por_rama("GESTION_ALOJAMIENTOS", "CLIENTE")
+    nombres = [t["function"]["name"] for t in tools_gestion_para_cliente]
+    assert "proponer_ajuste_precio_lote_hitl" not in nombres
+    assert "cambiar_estado_alojamientos_lote_hitl" not in nombres
+
+
+def test_caso_12_normalizacion_cotoca_santa_cruz_y_precio_unidades(preparar_entorno_test):
+    """Cotoca se normaliza a Santa Cruz, modalidad HOTEL_HOSTAL a HOTEL y precio desde unidades."""
+
+    async def fake_get_json(url, token=None):
+        return [
+            {
+                "idAlojamiento": "aloj-cotoca-1",
+                "titulo": "Casa Colonial",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "estadoPublicacion": "PUBLICADO",
+                "unidades": [{"idUnidad": "u1", "nombre": "Suite", "precioNoche": 280.0}],
+            }
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_buscar",
+                "buscar_alojamientos",
+                {"tipoPropiedad": "HOTEL", "departamento": "Santa Cruz", "soloMios": True, "agruparPorDepartamento": True},
+            ),
+            _groq_text("Tienes 1 hotel en Santa Cruz: Casa Colonial (Cotoca), desde 280 BOB."),
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "¿Cuántas casas u hoteles tengo en cada departamento?",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["toolsEjecutadas"] == ["buscar_alojamientos"]
+    assert "santa cruz" in data["mensaje"].lower()
+
+
+def test_caso_13_arbol_4_tipos_y_expansion_dinamica(preparar_entorno_test):
+    """El árbol distingue los 4 tipos, los 3 roles y expande tools dinámicamente vía solicitar_mas_tools."""
+    from app.tool_registry import ARBOL_TOOLS_POR_TIPO, TOOLS_POR_ROL, expandir_tools_desde_arbol
+
+    assert set(ARBOL_TOOLS_POR_TIPO.keys()) == {"READ_ONLY", "HITL", "EXPORTACION", "IMPORTACION"}
+    assert "consultar_usuarios" in TOOLS_POR_ROL["ADMINISTRADOR"]
+    assert "consultar_usuarios" not in TOOLS_POR_ROL["ANFITRION"]
+    assert "exportar_datos_csv" in TOOLS_POR_ROL["ANFITRION"]
+    assert "exportar_datos_csv" not in TOOLS_POR_ROL["CLIENTE"]
+
+    inicial = [{"type": "function", "function": {"name": "buscar_alojamientos"}}]
+    expandidas, agregadas = expandir_tools_desde_arbol("EXPORTACION", None, "ANFITRION", inicial)
+    assert "generar_reporte_pdf" in agregadas
+    assert "exportar_datos_csv" in agregadas
+    assert len(expandidas) >= 3
+
+
+def test_caso_14_actualizar_horarios_lote_hitl(preparar_entorno_test):
+    """Actualización en lote de horarioEntrada y horarioSalida en Santa Cruz con checklist HITL."""
+
+    async def fake_get_json(url, token=None):
+        return [
+            {
+                "idAlojamiento": "scz-1",
+                "titulo": "Casa Colonial",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "estadoPublicacion": "PUBLICADO",
+            }
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_sched",
+                "actualizar_propiedades_lote_hitl",
+                {"departamento": "Santa Cruz", "horarioEntrada": "08:00", "horarioSalida": "22:00"},
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "a todas mis propiedades de Santa Cruz la hora de check in que sea de 8am y de checkout 10pm",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    assert data["confirmacionPendiente"]["tipoAccion"] == "ACTUALIZAR_PROPIEDADES_LOTE"
+    assert data["confirmacionPendiente"]["modoTarjeta"] == "CHECKLIST"
+    assert len(data["confirmacionPendiente"]["items"]) == 1
+
+
+def test_caso_15_foto_precargada_homonimos_checklist(preparar_entorno_test):
+    """Foto precargada + 2 propiedades llamadas igual -> checklist HITL para elegir cuál."""
+
+    async def fake_get_json(url, token=None):
+        return [
+            {"idAlojamiento": "cb-1", "titulo": "Casa Bonita", "ciudad": "Cotoca", "departamento": "Santa Cruz", "modalidad": "CASA_DEPARTAMENTO"},
+            {"idAlojamiento": "cb-2", "titulo": "Casa Bonita", "ciudad": "Warnes", "departamento": "Santa Cruz", "modalidad": "HOTEL_HOSTAL"},
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_foto",
+                "actualizar_foto_alojamiento_hitl",
+                {"destino": "ALOJAMIENTO", "titulo": "Casa Bonita", "departamento": "Santa Cruz"},
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "esta foto ponla en mi propiedad de Santa Cruz llamada Casa Bonita",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                    "imagenDataUrl": "data:image/png;base64,AAAA",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    assert data["confirmacionPendiente"]["tipoAccion"] == "ACTUALIZAR_FOTO_LOTE"
+    assert data["confirmacionPendiente"]["modoTarjeta"] == "CHECKLIST"
+    assert len(data["confirmacionPendiente"]["items"]) == 2
+
+
+def test_caso_16_foto_hotel_y_habitaciones_y_confirmacion_real(preparar_entorno_test):
+    """Sin nombre exacto: lista portada del hotel + habitaciones en checklist y sube la foto al confirmar."""
+
+    async def fake_get_json(url, token=None):
+        if "/unidades/" in url:
+            return {"idUnidad": "hab-1", "nombre": "Suite 101", "precioNoche": 450, "fotografias": []}
+        return [
+            {
+                "idAlojamiento": "scz-hotel-1",
+                "titulo": "Casa Colonial",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "fotografias": [],
+                "unidades": [{"idUnidad": "hab-1", "nombre": "Suite 101", "precioNoche": 450, "fotografias": []}],
+            }
+        ]
+
+    llamadas_req = []
+
+    async def fake_request_json(method, url, payload=None, token=None):
+        llamadas_req.append((method, url, payload))
+        return {"ok": True}
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_foto_hotel",
+                "actualizar_foto_alojamiento_hitl",
+                {
+                    "destino": "ALOJAMIENTO",
+                    "tipoPropiedad": "HOTEL",
+                    "departamento": "Santa Cruz",
+                    "imagenUrl": "https://ejemplo.com/hotel.jpg",
+                },
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+        patch("app.tools_executor._request_json", fake_request_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "a mi hotel de santa cruz pon esta foto https://ejemplo.com/hotel.jpg",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        items = data["confirmacionPendiente"]["items"]
+        assert any(i["id"] == "aloj:scz-hotel-1" for i in items)
+        assert any(i["id"] == "unidad:hab-1" for i in items)
+
+        resp_conf = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/confirmar",
+                {
+                    "tipoAccion": "ACTUALIZAR_FOTO_LOTE",
+                    "datos": data["confirmacionPendiente"]["datos"],
+                    "idsSeleccionados": ["aloj:scz-hotel-1", "unidad:hab-1"],
+                    "confirmado": True,
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+        assert resp_conf.status_code == 200
+        assert resp_conf.json()["resultado"]["ok"] is True
+        assert any(m == "POST" and "/alojamientos/scz-hotel-1/fotografias" in u for m, u, _ in llamadas_req)
+        assert any(m == "PUT" and "/unidades/hab-1" in u for m, u, _ in llamadas_req)
+
+
+def test_caso_17_propiedades_publicadas_y_mismatch_casa_vs_hotel(preparar_entorno_test):
+    """'cuantas propiedades tengo publicadas' no cae en FUERA_DE_ALCANCE y mismatch CASA/HOTEL informa propiedades disponibles."""
+    from app.router_ramas import clasificar_rama
+
+    assert clasificar_rama("cuantas propiedades tengo publicadas") == "GESTION_ALOJAMIENTOS"
+
+    async def fake_get_json(url, token=None):
+        return [
+            {
+                "idAlojamiento": "scz-1",
+                "titulo": "Casa Colonial",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "estadoPublicacion": "PUBLICADO",
+                "unidades": [{"idUnidad": "u1", "precioNoche": 450}],
+            }
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_aj",
+                "proponer_ajuste_precio_lote_hitl",
+                {"departamento": "Santa Cruz", "tipoPropiedad": "CASA", "porcentaje": 5},
+            ),
+            _groq_text("No tienes propiedades de tipo CASA en Santa Cruz; tu propiedad allí es un HOTEL (Casa Colonial)."),
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "A mis casas de Santa Cruz auméntales 5% de precio por noche",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "RESPUESTA"
+    assert "hotel" in data["mensaje"].lower()
+
+
+def test_caso_18_tiene_portada_adjunta_sin_base64_fuerza_hitl(preparar_entorno_test):
+    """Flujo FICCT: /chat recibe solo tienePortadaAdjunta=True (sin base64), guarda en draftState, fuerza tool y devuelve HITL."""
+
+    async def fake_get_json(url, token=None):
+        return [
+            {
+                "idAlojamiento": "scz-1",
+                "titulo": "Casa Colonial",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "fotografias": [],
+                "unidades": [],
+            }
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_adj",
+                "actualizar_foto_alojamiento_hitl",
+                {"destino": "ALOJAMIENTO", "departamento": "Santa Cruz"},
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "ponle esta portada a mi hotel de Santa Cruz",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                    "tienePortadaAdjunta": True,
+                    "nombrePortadaAdjunta": "fachada_hotel.jpg",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    assert data["draftState"]["tienePortadaAdjunta"] is True
+    assert data["draftState"]["nombrePortadaAdjunta"] == "fachada_hotel.jpg"
+    assert data["confirmacionPendiente"]["tipoAccion"] == "ACTUALIZAR_FOTO_LOTE"
+    assert "imagenDataUrl" not in data["confirmacionPendiente"]["datos"]
+    # Verificar que se forzó tool_choice="required"
+    assert groq_mock.call_args.kwargs.get("tool_choice") == "required"
+
+
+def test_caso_19_foto_habitacion_suite_en_hoteles_rizor_sur_y_norte(preparar_entorno_test):
+    """2 hoteles homónimos ('Rizor del Sur' y 'Rizor del Norte') con 'Suite Presidencial' -> checklist exacto de habitaciones."""
+
+    async def fake_get_json(url, token=None):
+        return [
+            {
+                "idAlojamiento": "rizor-sur",
+                "titulo": "Hotel Rizor del Sur",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "unidades": [
+                    {"idUnidad": "u-sur-suite", "nombre": "Suite Presidencial", "precioNoche": 600, "fotografias": []},
+                    {"idUnidad": "u-sur-est", "nombre": "Habitación Estándar", "precioNoche": 250, "fotografias": []},
+                ],
+            },
+            {
+                "idAlojamiento": "rizor-norte",
+                "titulo": "Hotel Rizor del Norte",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "unidades": [
+                    {"idUnidad": "u-norte-suite", "nombre": "Suite Presidencial", "precioNoche": 650, "fotografias": []},
+                ],
+            },
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_rizor",
+                "actualizar_foto_alojamiento_hitl",
+                {
+                    "destino": "HABITACION",
+                    "titulo": "Rizor",
+                    "ciudad": "Cotoca",
+                    "nombreHabitacion": "Suite Presidencial",
+                },
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "agregala en la habitacion suite presidencial de mi hotel Rizor que esta en Cotoca",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                    "tienePortadaAdjunta": True,
+                    "nombrePortadaAdjunta": "suite.jpg",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    items = data["confirmacionPendiente"]["items"]
+    assert len(items) == 2
+    assert {i["id"] for i in items} == {"unidad:u-sur-suite", "unidad:u-norte-suite"}
+    assert all(i["seleccionado"] is False for i in items)
+
+
+def test_caso_20_buscar_habitaciones_y_moderar_lote_admin(preparar_entorno_test):
+    """Verifica buscar_habitaciones_propiedades y moderar_alojamientos_lote_admin_hitl."""
+    from app.config import settings as cfg
+
+    assert cfg.MAX_ITERACIONES >= 6
+
+    async def fake_get_json(url, token=None):
+        return [
+            {
+                "idAlojamiento": "aloj-pend-1",
+                "titulo": "Hotel Rizor del Sur",
+                "ciudad": "Cotoca",
+                "departamento": "Santa Cruz",
+                "modalidad": "HOTEL_HOSTAL",
+                "estadoPublicacion": "PENDIENTE",
+                "unidades": [{"idUnidad": "u-1", "nombre": "Suite", "precioNoche": 500, "capacidadHuespedes": 4}],
+            }
+        ]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call(
+                "call_mod_lote",
+                "moderar_alojamientos_lote_admin_hitl",
+                {"estadoActual": "PENDIENTE", "departamento": "Santa Cruz", "accion": "ACEPTAR"},
+            )
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "Aprueba en lote los alojamientos pendientes de Santa Cruz",
+                    "rol": "ADMINISTRADOR",
+                    "userId": "adm-1",
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    assert data["confirmacionPendiente"]["tipoAccion"] == "MODERAR_ALOJAMIENTOS_LOTE_ADMIN"
+    assert len(data["confirmacionPendiente"]["items"]) == 1
+
+
+def test_caso_21_gap_tracker_y_clustering_no_supervisado(preparar_entorno_test):
+    """Registra brechas de tools (tool_gaps) y las agrupa de forma no supervisada vía TF-IDF."""
+    from app.gap_tracker import agrupar_gaps_no_supervisado, registrar_gap
+
+    registrar_gap("req1", "crea un cupon de descuento 20%", "ANFITRION", "GESTION_ALOJAMIENTOS", "FALTA_TOOL", "CREAR_CUPON", "CUPONES")
+    registrar_gap("req2", "quiero generar cupones de descuento para clientes", "ANFITRION", "GESTION_ALOJAMIENTOS", "FALTA_TOOL", "CREAR_CUPON", "CUPONES")
+    registrar_gap("req3", "exporta liquidaciones en excel xlsx", "ADMINISTRADOR", "REPORTES_PDF", "FALTA_TOOL", "EXPORTAR_XLSX", "FINANZAS")
+
+    clusters = agrupar_gaps_no_supervisado()
+    assert len(clusters) >= 2
+    assert clusters[0]["frecuencia"] == 2
+    assert "CREAR_CUPON" in clusters[0]["accionesSugeridas"]
+
+
+def test_caso_22_gestionar_fotos_existentes_principal_y_eliminar(preparar_entorno_test):
+    """Permite poner la 4ta foto (o 'esa foto' en draftState) como portada principal y eliminar con miniatura HITL."""
+
+    async def fake_get_json(url, token=None):
+        if "/fotografias" in url:
+            return [
+                {"idFotografia": "f1", "url": "https://s3/1.jpg", "orden": 1},
+                {"idFotografia": "f2", "url": "https://s3/2.jpg", "orden": 2},
+                {"idFotografia": "f3", "url": "https://s3/3.jpg", "orden": 3},
+                {"idFotografia": "f4", "url": "https://s3/4.jpg", "orden": 4},
+            ]
+        return [{"idAlojamiento": "scz-1", "titulo": "Casa Colonial", "ciudad": "Cotoca", "departamento": "Santa Cruz", "modalidad": "HOTEL_HOSTAL"}]
+
+    groq_mock = AsyncMock(
+        side_effect=[
+            _groq_tool_call("call_prin", "gestionar_fotos_existentes_hitl", {"accion": "PONER_PRINCIPAL", "posicion": 4}),
+        ]
+    )
+
+    with (
+        patch("app.harness._llamar_groq", groq_mock),
+        patch("app.tools_executor._get_json", fake_get_json),
+    ):
+        resp = asyncio.run(
+            _post_asgi(
+                "/api/copiloto/chat",
+                {
+                    "mensaje": "la 4foto de ese hotel, ponla como portada principal",
+                    "rol": "ANFITRION",
+                    "userId": "anf-123",
+                    "draftState": {"ultimaPropiedadId": "scz-1", "ultimaPropiedadTitulo": "Casa Colonial"},
+                },
+            )
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["accion"] == "CONFIRMAR"
+    assert data["confirmacionPendiente"]["tipoAccion"] == "PONER_PRINCIPAL_FOTO"
+    items = data["confirmacionPendiente"]["items"]
+    assert len(items) == 4
+    assert items[3]["seleccionado"] is True
+    assert items[3]["imagenUrl"] == "https://s3/4.jpg"
+
+
+def test_caso_23_reporte_generativo_harness_sql(preparar_entorno_test):
+    """El endpoint /api/copiloto/reporte-generativo traduce consultas específicas a SQL exacto."""
+    mock_resp = MagicMock()
+    mock_resp.is_success = True
+    mock_resp.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": '{"sql": "SELECT titulo, departamento, cantidadHabitaciones, precioBaseNoche FROM alojamientos WHERE tipoPropiedad = \'HOTEL\';"}'
+                }
+            }
+        ]
+    }
+
+    from app.main import ReporteGenerativoRequest, generar_sql_reporte_harness
+
+    with patch("app.main.httpx.AsyncClient", _mock_async_client_class(AsyncMock(return_value=mock_resp))):
+        data = asyncio.run(
+            generar_sql_reporte_harness(
+                ReporteGenerativoRequest(
+                    query="quiero ver mis propiedades de tipo hotel, solo nombre, departamento, cantidad de habitaciones y precio por noche",
+                    schema_text="Tabla: alojamientos\nColumnas: titulo, departamento, tipoPropiedad, cantidadHabitaciones, precioBaseNoche",
+                    role="ANFITRION",
+                )
+            )
+        )
+
+    assert data["status"] == "ok"
+    assert "titulo, departamento, cantidadHabitaciones, precioBaseNoche" in data["sql"]
+    assert "tipoPropiedad = 'HOTEL'" in data["sql"]
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from typing import Literal
 RamaIntencion = Literal[
     "ANALISIS_RESENAS",
     "GESTION_ALOJAMIENTOS",
+    "GESTION_USUARIOS",
     "RESERVAS_OPERACION",
     "MODERACION_RESENAS_HITL",
     "REPORTES_PDF",
@@ -51,12 +52,15 @@ KEYWORDS_FUERA_ALCANCE = (
 )
 
 KEYWORDS_REPORTES_PDF = (
-    "reporte",
-    "reportes",
     "pdf",
-    "informe",
     "exporta",
     "exportar",
+    "descargar csv",
+    "exportar csv",
+    "reporte oficial",
+    "genera un reporte",
+    "generar reporte",
+    "informe pdf",
     "liquidaciones",
     "finanzas",
 )
@@ -92,13 +96,37 @@ KEYWORDS_ANALISIS_RESENAS = (
     "clasifica",
     "clasificar",
     "positivo",
+    "positivos",
     "negativo",
+    "negativos",
     "neutro",
+    "neutros",
     "estrellas",
     "calificación",
     "calificacion",
     "tópico",
     "topico",
+)
+
+KEYWORDS_GESTION_USUARIOS = (
+    "usuario",
+    "usuarios",
+    "cuantos usuarios",
+    "cuántos usuarios",
+    "roles de usuario",
+    "que rol tiene",
+    "qué rol tiene",
+    "métricas",
+    "metricas",
+    "bloquear usuario",
+    "suspender usuario",
+    "activar usuario",
+    "mi perfil",
+    "perfil",
+    "mi teléfono",
+    "mi telefono",
+    "cuenta bancaria",
+    "foto de perfil",
 )
 
 KEYWORDS_GESTION_ALOJAMIENTOS = (
@@ -115,6 +143,7 @@ KEYWORDS_GESTION_ALOJAMIENTOS = (
     "suspende",
     "suspender",
     "suspendido",
+    "dar de baja",
     "aprueba",
     "aprobar",
     "observa",
@@ -124,6 +153,27 @@ KEYWORDS_GESTION_ALOJAMIENTOS = (
     "pendientes",
     "mis propiedades",
     "mis alojamientos",
+    "propiedad",
+    "propiedades",
+    "publicada",
+    "publicadas",
+    "publicado",
+    "publicados",
+    "en revision",
+    "en revisión",
+    "pendiente",
+    "observada",
+    "observadas",
+    "observado",
+    "observados",
+    "rechazada",
+    "rechazadas",
+    "cuantas casas",
+    "cuántas casas",
+    "cuantos hoteles",
+    "cuántos hoteles",
+    "cada departamento",
+    "por departamento",
     "cambia mis",
     "cambiar estado",
     "lote",
@@ -133,6 +183,44 @@ KEYWORDS_GESTION_ALOJAMIENTOS = (
     "sube foto",
     "subir foto",
     "pausar",
+    "aumenta",
+    "aumentale",
+    "auméntale",
+    "sube el precio",
+    "sube su precio",
+    "baja el precio",
+    "ajusta precio",
+    "porcentaje",
+    "%",
+    "importa",
+    "importar",
+    "tarifas csv",
+    "habitacion",
+    "habitación",
+    "unidad",
+    "duplicar",
+    "clonar",
+    "calendario",
+    "ocupacion",
+    "ocupación",
+    "estadisticas",
+    "estadísticas",
+    "resumen de mis",
+    "horario",
+    "hora de check",
+    "horas de registro",
+    "hora de salida",
+    "hora de entrada",
+    "normas",
+    "políticas",
+    "politicas",
+    "esta foto",
+    "ponla en",
+    "portada principal",
+    "listame las fotos",
+    "lístame las fotos",
+    "fotos de",
+    "foto",
 )
 
 KEYWORDS_RESERVAS_OPERACION = (
@@ -216,6 +304,22 @@ VERBOS_ACCION_CONSULTA = (
     "cancelar",
     "check-in",
     "check-out",
+    "aumenta",
+    "aumentale",
+    "auméntale",
+    "sube",
+    "baja",
+    "dime",
+    "cual",
+    "cuál",
+    "cuantas",
+    "cuántas",
+    "cuantos",
+    "cuántos",
+    "exporta",
+    "exportar",
+    "importa",
+    "importar",
 )
 
 
@@ -245,6 +349,9 @@ def clasificar_rama(mensaje: str, draft_state: dict | None = None) -> RamaIntenc
     if any(k in texto for k in KEYWORDS_ANALISIS_RESENAS):
         return "ANALISIS_RESENAS"
 
+    if any(k in texto for k in KEYWORDS_GESTION_USUARIOS):
+        return "GESTION_USUARIOS"
+
     if any(k in texto for k in KEYWORDS_GESTION_ALOJAMIENTOS):
         return "GESTION_ALOJAMIENTOS"
 
@@ -252,9 +359,15 @@ def clasificar_rama(mensaje: str, draft_state: dict | None = None) -> RamaIntenc
         return "RESERVAS_OPERACION"
 
     if any(c in texto for c in KEYWORDS_CIUDADES_CONTEXTO) and any(
-        w in texto for w in ("donde", "dónde", "hospedar", "dormir", "quedar", "buscar", "disponible")
+        w in texto for w in ("donde", "dónde", "hospedar", "dormir", "quedar", "buscar", "disponible", "comparar", "recomienda")
     ):
         return "RESERVAS_OPERACION"
+
+    if any(w in texto for w in ("compara", "comparar", "recomienda", "recomendacion", "recomendación", "presupuesto", "barato", "económico", "economico")):
+        return "RESERVAS_OPERACION"
+
+    if any(w in texto for w in ("traza", "trazas", "auditoria", "auditoría", "cola de moderacion", "cola de moderación")):
+        return "GESTION_USUARIOS"
 
     if len(texto.split()) <= 5 and any(
         w in texto for w in ("hola", "buenas", "ayuda", "qué haces", "que haces", "quién eres", "quien eres")

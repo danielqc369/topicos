@@ -13,6 +13,7 @@ class ConfirmacionItem(BaseModel):
     id: str
     titulo: str
     subtitulo: Optional[str] = None
+    imagenUrl: Optional[str] = None
     seleccionado: bool = True
 
 
@@ -29,7 +30,9 @@ class ReporteGenerado(BaseModel):
     titulo: str
     resumen: str
     nombreArchivo: str
+    filename: Optional[str] = None
     pdfBase64: str
+    rutaReportes: Optional[str] = None
     totalRegistros: int = 0
 
 
@@ -41,6 +44,8 @@ class ChatRequest(BaseModel):
     usuarioId: Optional[str] = None
     token: Optional[str] = None
     imagenDataUrl: Optional[str] = None
+    tienePortadaAdjunta: bool = False
+    nombrePortadaAdjunta: Optional[str] = None
     historial: list[HistorialMensaje] = Field(default_factory=list)
     draftState: dict[str, Any] = Field(default_factory=dict)
 
